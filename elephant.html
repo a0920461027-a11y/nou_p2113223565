@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>御棋天下 - 中國古典宮廷象棋暗棋</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&family=Ma+Shan+Zheng&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Noto Serif TC"', 'serif'],
+            calligraphy: ['"Ma Shan Zheng"', '"Noto Serif TC"', 'serif'],
+          },
+          colors: {
+            palace: {
+              dark: '#160304',
+              crimson: '#2b0709',
+              red: '#5e0d12',
+              gold: '#d4af37',
+              goldLight: '#f6e7b4',
+              sandalwood: '#4a220e',
+              ebony: '#240f05',
+            }
+          },
+          animation: {
+            'lantern-sway': 'sway 4.5s ease-in-out infinite',
+            'lantern-sway-alt': 'sway 5.4s ease-in-out 1.4s infinite',
+          },
+          keyframes: {
+            sway: {
+              '0%, 100%': { transform: 'rotate(-3deg)' },
+              '50%': { transform: 'rotate(3deg)' },
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: radial-gradient(ellipse at top, #4d0b0f 0%, #2b0709 50%, #160304 100%);
+      color: #f6e7b4;
+      min-height: 100vh;
+      overflow-x: hidden;
+      font-family: 'Noto Serif TC', serif;
+    }
+
+    /* 宮廷鎏金雕花邊框 */
+    .imperial-frame {
+      border: 2px solid #d4af37;
+      box-shadow:
+        0 0 0 4px #240507,
+        0 0 0 6px rgba(212, 175, 55, 0.55),
+        0 20px 50px rgba(0, 0, 0, 0.85);
+    }
+
+    /* 紫檀木棋盤紋理 */
+    .rosewood-board {
+      background:
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 2px, transparent 2px, transparent 10px),
+        radial-gradient(circle at center, #633117 0%, #421d0c 70%, #260f05 100%);
+      box-shadow:
+        inset 0 0 36px rgba(0, 0, 0, 0.9),
+        0 14px 32px rgba(0, 0, 0, 0.85);
+    }
+
+    /* 固定 32 個棋格：所有子元素皆設 pointer-events: none，確保點擊 100% 由 .cell 接收 */
+    .board-cell {
+      position: relative;
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .board-cell:hover {
+      background-color: rgba(246, 231, 180, 0.08);
+    }
+
+    .board-cell * {
+      pointer-events: none;
+    }
+
+    /* 棋子 3D 翻轉結構 */
+    .piece-stage {
+      perspective: 900px;
+      width: 84%;
+      aspect-ratio: 1 / 1;
+      max-width: 76px;
+      max-height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
+    }
+
+    .piece-disc {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .piece-disc.face-up {
+      transform: rotateY(180deg);
+    }
+
+    .disc-side {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      backface-visibility: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 暗棋背面：深紅宮廷龍紋木牌 */
+    .disc-back {
+      background: radial-gradient(circle at 32% 28%, #961c1c 0%, #520909 72%, #290303 100%);
+      border: 2.5px solid #d4af37;
+      box-shadow:
+        0 5px 12px rgba(0, 0, 0, 0.75),
+        inset 0 0 10px rgba(246, 231, 180, 0.45);
+    }
+
+    .disc-back::after {
+      content: '';
+      position: absolute;
+      inset: 4px;
+      border-radius: 9999px;
+      border: 1px dashed rgba(246, 231, 180, 0.65);
+    }
+
+    /* 明棋正面：象牙黃楊木雕刻棋子 */
+    .disc-front {
+      transform: rotateY(180deg);
+      background: radial-gradient(circle at 30% 25%, #fffdf5 0%, #f3e4c3 65%, #d6bc87 100%);
+      border: 3px solid #b58632;
+      box-shadow:
+        0 6px 14px rgba(0, 0, 0, 0.78),
+        inset 0 2px 4px rgba(255, 255, 255, 0.95),
+        inset 0 -3px 6px rgba(133, 84, 22, 0.48);
+    }
+
+    /* 雙同心圓陰刻線 */
+    .disc-front::before {
+      content: '';
+      position: absolute;
+      inset: 4px;
+      border-radius: 9999px;
+      border: 1.5px solid currentColor;
+      opacity: 0.75;
+    }
+
+    /* 玩家選中棋子：金色光環抬起 */
+    .is-selected .piece-stage {
+      transform: scale(1.13) translateY(-5px);
+      filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.95));
+    }
+
+    /* AI 上一步高亮 */
+    .last-from {
+      background-color: rgba(212, 175, 55, 0.14);
+      box-shadow: inset 0 0 0 2px rgba(212, 175, 55, 0.5);
+    }
+
+    .last-to .piece-stage {
+      filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.85));
+    }
+
+    /* 吃子金色光影爆裂 */
+    @keyframes burstWave {
+      0% { transform: scale(0.35); opacity: 1; border-width: 6px; }
+      100% { transform: scale(2.15); opacity: 0; border-width: 1px; }
+    }
+
+    .capture-burst {
+      position: absolute;
+      width: 64px;
+      height: 64px;
+      border-radius: 9999px;
+      border: 5px solid #fde047;
+      box-shadow: 0 0 24px #f59e0b, inset 0 0 16px #fef08a;
+      pointer-events: none;
+      z-index: 30;
+      animation: burstWave 0.55s ease-out forwards;
+    }
+
+    /* 平滑滑動殘影層 */
+    .slide-ghost {
+      position: fixed;
+      z-index: 60;
+      pointer-events: none;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 30% 25%, #fffdf5 0%, #f3e4c3 65%, #d6bc87 100%);
+      border: 3px solid #b58632;
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slide-ghost::before {
+      content: '';
+      position: absolute;
+      inset: 4px;
+      border-radius: 9999px;
+      border: 1.5px solid currentColor;
+      opacity: 0.75;
+    }
+
+    /* 聖旨捲軸彈窗 */
+    .imperial-scroll {
+      background: linear-gradient(180deg, #470a0d 0%, #260406 50%, #470a0d 100%);
+      border-top: 6px solid #d4af37;
+      border-bottom: 6px solid #d4af37;
+      box-shadow: 0 25px 65px rgba(0, 0, 0, 0.92);
+    }
+
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(212, 175, 55, 0.5);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="relative flex flex-col justify-between">
+
+  <!-- ========================================================= -->
+  <!-- 背景水墨山水、傳統窗花與宮廷紅燈籠                        -->
+  <!-- ========================================================= -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <!-- 水墨遠山層次 -->
+    <svg class="absolute bottom-0 left-0 w-full h-72 opacity-25" viewBox="0 0 1440 320" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="ink1" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0d0202" stop-opacity="0.95" />
+          <stop offset="100%" stop-color="#160304" stop-opacity="0.2" />
+        </linearGradient>
+        <linearGradient id="ink2" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2b0608" stop-opacity="0.8" />
+          <stop offset="100%" stop-color="#160304" stop-opacity="0.1" />
+        </linearGradient>
+      </defs>
+      <path fill="url(#ink2)" d="M0,210 Q200,105 400,185 T820,145 T1180,175 T1440,115 L1440,320 L0,320 Z" />
+      <path fill="url(#ink1)" d="M0,255 Q260,155 520,235 T1000,185 T1440,225 L1440,320 L0,320 Z" />
+    </svg>
+
+    <!-- 四角金色傳統窗花 -->
+    <svg class="absolute top-3 left-3 w-20 h-20 text-palace-gold/30" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M4,4 H90 M4,4 V90 M14,14 H70 V30 H30 V70 H14 Z" />
+      <circle cx="50" cy="50" r="9" />
+    </svg>
+    <svg class="absolute top-3 right-3 w-20 h-20 text-palace-gold/30 rotate-90" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M4,4 H90 M4,4 V90 M14,14 H70 V30 H30 V70 H14 Z" />
+      <circle cx="50" cy="50" r="9" />
+    </svg>
+
+    <!-- 左右宮廷紅燈籠 -->
+    <div class="hidden xl:flex flex-col items-center fixed top-0 left-6 origin-top animate-lantern-sway z-10">
+      <div class="w-1 h-12 bg-gradient-to-b from-amber-300 to-amber-600"></div>
+      <div class="w-16 h-20 rounded-2xl bg-gradient-to-b from-red-600 via-red-700 to-red-950 border-2 border-palace-gold shadow-[0_0_28px_rgba(239,68,68,0.65)] flex items-center justify-center">
+        <div class="w-10 h-14 border border-palace-gold/70 rounded-xl flex items-center justify-center">
+          <span class="font-calligraphy text-palace-goldLight text-2xl">御</span>
+        </div>
+      </div>
+      <div class="w-8 h-2 bg-palace-gold rounded-b"></div>
+      <div class="w-1 h-12 bg-gradient-to-b from-amber-400 to-red-600"></div>
+    </div>
+
+    <div class="hidden xl:flex flex-col items-center fixed top-0 right-6 origin-top animate-lantern-sway-alt z-10">
+      <div class="w-1 h-12 bg-gradient-to-b from-amber-300 to-amber-600"></div>
+      <div class="w-16 h-20 rounded-2xl bg-gradient-to-b from-red-600 via-red-700 to-red-950 border-2 border-palace-gold shadow-[0_0_28px_rgba(239,68,68,0.65)] flex items-center justify-center">
+        <div class="w-10 h-14 border border-palace-gold/70 rounded-xl flex items-center justify-center">
+          <span class="font-calligraphy text-palace-goldLight text-2xl">棋</span>
+        </div>
+      </div>
+      <div class="w-8 h-2 bg-palace-gold rounded-b"></div>
+      <div class="w-1 h-12 bg-gradient-to-b from-amber-400 to-red-600"></div>
+    </div>
+  </div>
+
+  <!-- 金色勝利煙火 Canvas -->
+  <canvas id="fireworksCanvas" class="fixed inset-0 pointer-events-none z-50 hidden"></canvas>
+
+  <!-- 頂部操作提示浮動 Toast -->
+  <div id="toastBanner" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastText" class="px-5 py-2 rounded-full bg-black/90 border border-palace-gold text-palace-goldLight text-xs sm:text-sm font-bold shadow-2xl">
+      提示訊息
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 頂部宮廷匾額與控制列                                      -->
+  <!-- ========================================================= -->
+  <header class="relative z-20 pt-3 pb-2 px-4">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+      <!-- 匾額標題與難度選擇 -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="px-4 py-1.5 rounded-lg bg-gradient-to-r from-[#290507] via-[#4d0b0f] to-[#290507] border-2 border-palace-gold shadow-lg flex items-center gap-2">
+          <span class="text-palace-gold">❖</span>
+          <h1 class="font-calligraphy text-2xl sm:text-3xl tracking-widest text-transparent bg-clip-text bg-gradient-to-b from-palace-goldLight via-palace-gold to-amber-600">
+            御棋天下
+          </h1>
+          <span class="text-palace-gold">❖</span>
+        </div>
+
+        <!-- 頂部即時難度切換器 -->
+        <div class="flex items-center gap-1.5 bg-black/45 border border-palace-gold/50 rounded-lg px-2.5 py-1 text-xs">
+          <span class="text-palace-gold font-bold">軍師棋力：</span>
+          <select id="difficultySelect" class="bg-transparent text-palace-goldLight font-bold outline-none cursor-pointer">
+            <option value="easy" class="bg-[#2b0709] text-amber-100">初窺門徑</option>
+            <option value="medium" selected class="bg-[#2b0709] text-amber-100">運籌帷幄</option>
+            <option value="hard" class="bg-[#2b0709] text-amber-100">御前國手</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 頂部功能按鈕群 -->
+      <div class="flex items-center gap-2 text-xs sm:text-sm">
+        <button id="undoBtn" type="button" disabled
+          class="px-3 py-1.5 rounded-lg bg-palace-red/80 hover:bg-red-800 disabled:opacity-40 disabled:cursor-not-allowed border border-palace-gold/60 text-palace-goldLight font-bold transition flex items-center gap-1 shadow">
+          <span>↩</span><span>悔棋</span>
+        </button>
+
+        <button id="rulesBtn" type="button"
+          class="px-3 py-1.5 rounded-lg bg-palace-red/80 hover:bg-red-800 border border-palace-gold/60 text-palace-goldLight font-bold transition flex items-center gap-1 shadow">
+          <span>📜</span><span>棋規</span>
+        </button>
+
+        <button id="soundBtn" type="button"
+          class="px-3 py-1.5 rounded-lg bg-palace-red/80 hover:bg-red-800 border border-palace-gold/60 text-palace-goldLight font-bold transition flex items-center gap-1 shadow">
+          <span id="soundIcon">🔊</span><span class="hidden sm:inline" id="soundText">音效開</span>
+        </button>
+
+        <button id="newGameBtn" type="button"
+          class="px-3 py-1.5 rounded-lg bg-gradient-to-b from-amber-500 to-amber-700 hover:from-amber-400 hover:to-amber-600 border border-palace-goldLight text-palace-dark font-black transition flex items-center gap-1 shadow">
+          <span>🔄</span><span>新局</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================= -->
+  <!-- 主對弈舞台                                                -->
+  <!-- ========================================================= -->
+  <main class="relative z-10 flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-2 flex flex-col justify-center gap-3">
+
+    <!-- 雙方陣營狀態與御旨公告欄 -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-center">
+      <!-- 玩家資訊卡 -->
+      <div id="playerPanel" class="rounded-xl px-4 py-2.5 bg-black/50 border border-palace-gold/50 flex items-center justify-between transition-all">
+        <div class="flex items-center gap-3">
+          <div id="playerSideIcon" class="w-10 h-10 rounded-full bg-stone-800 border-2 border-palace-gold flex items-center justify-center font-calligraphy text-lg text-palace-goldLight shadow">
+            未定
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-palace-goldLight text-sm sm:text-base">閣下（玩家）</span>
+              <span id="playerTurnBadge" class="px-2 py-0.5 text-[11px] rounded bg-amber-500 text-palace-dark font-black">
+                輪到您行動
+              </span>
+            </div>
+            <div id="playerStatusSub" class="text-xs text-amber-200/75 mt-0.5">點擊任一暗棋翻開首子定色</div>
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="text-[11px] text-amber-200/60">陣亡將士</div>
+          <div id="playerDeadCount" class="font-bold text-base text-palace-gold">0 / 16</div>
+        </div>
+      </div>
+
+      <!-- 中央御旨戰況公告欄 -->
+      <div class="rounded-xl px-4 py-2 bg-gradient-to-r from-[#290507] via-[#4a0b0f] to-[#290507] border border-palace-gold/75 text-center shadow-inner flex flex-col justify-center min-h-[64px]">
+        <div id="announcementText" class="font-bold text-sm sm:text-base text-palace-goldLight tracking-wide">
+          請點擊棋盤上任一暗棋，翻開首子以定紅黑！
+        </div>
+        <div class="flex items-center justify-center gap-3 text-[11px] text-amber-200/75 mt-1">
+          <span id="statusTurnInfo">回合：第 0 步</span>
+          <span>•</span>
+          <span id="statusDrawInfo">無翻無吃：0 / 50</span>
+        </div>
+      </div>
+
+      <!-- AI 軍師資訊卡 -->
+      <div id="aiPanel" class="rounded-xl px-4 py-2.5 bg-black/50 border border-palace-gold/50 flex items-center justify-between transition-all">
+        <div class="flex items-center gap-3">
+          <div id="aiSideIcon" class="w-10 h-10 rounded-full bg-stone-800 border-2 border-palace-gold flex items-center justify-center font-calligraphy text-lg text-palace-goldLight shadow">
+            未定
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-palace-goldLight text-sm sm:text-base">AI 軍師</span>
+              <span id="aiTurnBadge" class="hidden px-2 py-0.5 text-[11px] rounded bg-red-600 text-white font-bold animate-pulse">
+                AI 軍師推演中...
+              </span>
+            </div>
+            <div id="aiStatusSub" class="text-xs text-amber-200/75 mt-0.5">靜候開局</div>
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="text-[11px] text-amber-200/60">陣亡將士</div>
+          <div id="aiDeadCount" class="font-bold text-base text-palace-gold">0 / 16</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中央對弈區：左側紅方陣亡錄 + 8x4 紫檀木棋盤 + 右側黑方陣亡錄 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+
+      <!-- 紅方陣亡將士錄 -->
+      <div class="lg:col-span-2 rounded-xl bg-black/45 border border-palace-gold/40 p-2.5 flex flex-col">
+        <div class="text-xs font-bold text-red-400 border-b border-palace-gold/25 pb-1.5 mb-2 flex items-center justify-between">
+          <span>🏮 紅方陣亡錄</span>
+          <span id="redGraveCount" class="text-palace-goldLight">0</span>
+        </div>
+        <div id="redGraveyard" class="flex flex-wrap gap-1.5 content-start min-h-[42px] lg:min-h-[220px]">
+          <span class="text-[11px] text-amber-200/35 italic">尚無折損</span>
+        </div>
+      </div>
+
+      <!-- 8欄 × 4列 紫檀木棋盤 -->
+      <div class="lg:col-span-8 flex flex-col items-center justify-center">
+        <div class="w-full max-w-[780px] p-2.5 sm:p-4 rounded-2xl imperial-frame rosewood-board relative">
+          <!-- 四角金色鉚釘 -->
+          <span class="absolute top-1.5 left-1.5 w-2.5 h-2.5 rounded-full bg-palace-gold shadow"></span>
+          <span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-palace-gold shadow"></span>
+          <span class="absolute bottom-1.5 left-1.5 w-2.5 h-2.5 rounded-full bg-palace-gold shadow"></span>
+          <span class="absolute bottom-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-palace-gold shadow"></span>
+
+          <div id="chessBoard"
+            class="grid grid-cols-8 grid-rows-4 border-2 border-palace-gold/80 bg-[#260e04]/60 aspect-[2/1] w-full relative overflow-hidden">
+            <!-- 32 個固定棋格由 JS 初始化建立 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 黑方陣亡將士錄 -->
+      <div class="lg:col-span-2 rounded-xl bg-black/45 border border-palace-gold/40 p-2.5 flex flex-col">
+        <div class="text-xs font-bold text-stone-300 border-b border-palace-gold/25 pb-1.5 mb-2 flex items-center justify-between">
+          <span> ink 黑方陣亡錄</span>
+          <span id="blackGraveCount" class="text-palace-goldLight">0</span>
+        </div>
+        <div id="blackGraveyard" class="flex flex-wrap gap-1.5 content-start min-h-[42px] lg:min-h-[220px]">
+          <span class="text-[11px] text-amber-200/35 italic">尚無折損</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部狀態列與戰報 -->
+    <div class="rounded-xl bg-black/50 border border-palace-gold/40 px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 overflow-x-auto whitespace-nowrap flex-1">
+        <span class="font-bold text-palace-gold shrink-0">📜 最新戰報：</span>
+        <span id="lastActionText" class="text-amber-100/90">開局就緒，請閣下翻開第一顆暗棋。</span>
+      </div>
+      <div class="flex items-center gap-3 text-amber-200/75 shrink-0 border-t sm:border-t-0 pt-1 sm:pt-0 border-palace-gold/20">
+        <span id="debugTurnBadge">當前回合：玩家</span>
+        <span>|</span>
+        <span id="debugColorBadge">玩家陣營：未定</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- 勝負結算聖旨彈窗                                          -->
+  <!-- ========================================================= -->
+  <div id="victoryModal" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="imperial-scroll max-w-md w-full rounded-2xl p-6 sm:p-8 text-center relative">
+      <div id="modalSubtitle" class="text-palace-gold text-xs tracking-[0.35em] mb-2">奉天承運・御前捷報</div>
+      <h2 id="modalTitle" class="font-calligraphy text-5xl text-palace-goldLight mb-3">
+        大 獲 全 勝
+      </h2>
+      <p id="modalDesc" class="text-sm text-amber-100/90 mb-5 leading-relaxed">
+        閣下運籌帷幄，盡殲敵軍，威震朝野！
+      </p>
+
+      <div class="bg-black/50 border border-palace-gold/40 rounded-xl p-4 mb-6 grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <div class="text-amber-200/60">總對弈手數</div>
+          <div id="modalMoves" class="text-lg font-bold text-palace-goldLight mt-0.5">0 步</div>
+        </div>
+        <div>
+          <div class="text-amber-200/60">AI 軍師棋力</div>
+          <div id="modalDiff" class="text-lg font-bold text-palace-goldLight mt-0.5">運籌帷幄</div>
+        </div>
+      </div>
+
+      <button id="modalRestartBtn" type="button"
+        class="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 via-palace-gold to-amber-500 hover:brightness-110 text-palace-dark font-black text-base tracking-widest shadow-lg transition">
+        🔄 再 戰 一 局
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 台灣暗棋規則說明彈窗                                      -->
+  <!-- ========================================================= -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#2b0709] border-2 border-palace-gold max-w-lg w-full rounded-2xl p-6 text-amber-100 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-palace-gold/40 pb-3 mb-4">
+        <h3 class="font-calligraphy text-2xl text-palace-goldLight">📜 台灣象棋暗棋規則</h3>
+        <button id="closeRulesBtn" type="button" class="text-palace-gold hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="space-y-3 text-xs sm:text-sm leading-relaxed">
+        <p><strong class="text-palace-gold">1. 首翻定色：</strong>開局 32 顆棋子全數背面朝上。玩家點擊第一顆暗棋翻開後，該棋子的顏色即為玩家陣營，另一色為 AI 軍師陣營。</p>
+        <p><strong class="text-palace-gold">2. 階級大小（由大至小）：</strong><br />
+          紅方：<span class="text-red-400 font-bold">帥(7) &gt; 仕(6) &gt; 相(5) &gt; 俥(4) &gt; 傌(3) &gt; 炮(2) &gt; 兵(1)</span><br />
+          黑方：<span class="text-stone-300 font-bold">將(7) &gt; 士(6) &gt; 象(5) &gt; 車(4) &gt; 馬(3) &gt; 包(2) &gt; 卒(1)</span><br />
+          大吃小、同階級可互吃（例如俥吃車、兵吃卒）；不可吃未翻開的暗棋。</p>
+        <p><strong class="text-palace-gold">3. 兵卒剋帥將：</strong>最小的「兵 / 卒」可以吃掉最大的「帥 / 將」，但「帥 / 將」不可吃「兵 / 卒」。</p>
+        <p><strong class="text-palace-gold">4. 炮 / 包隔山打子：</strong>「炮 / 包」平時可上下左右移動一格至空格，不能直接吃相鄰棋子；但若在同一直線上與敵方明子之間<span class="text-amber-300 font-bold">恰好隔著任意一顆棋子（無論敵我、明暗）</span>，即可隔山將敵子吃掉（可吃任何階級，包含帥/將）。</p>
+        <p><strong class="text-palace-gold">5. 勝負與和局：</strong>將對方 16 顆棋子全數殲滅，或使對方無任何合法步可走即獲勝；若連續 50 步無翻棋亦無吃棋，則判為和局。</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. Web Audio API 古典木質棋聲與雅樂合成器
+     * ============================================================================
+     */
+    const AudioFX = {
+      enabled: true,
+      ctx: null,
+
+      ensureCtx() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+
+      playTone(freqStart, freqEnd, type, duration, volume = 0.25, delay = 0) {
+        if (!this.enabled) return;
+        try {
+          this.ensureCtx();
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, t);
+          if (freqEnd !== freqStart) {
+            osc.frequency.exponentialRampToValueAtTime(freqEnd, t + duration);
+          }
+          gain.gain.setValueAtTime(volume, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + duration + 0.01);
+        } catch (e) {}
+      },
+
+      flip() { this.playTone(340, 680, 'triangle', 0.1, 0.22); },
+      move() { this.playTone(210, 85, 'sine', 0.13, 0.32); },
+      thud() { this.playTone(120, 65, 'sine', 0.1, 0.2); },
+      capture() {
+        this.playTone(165, 42, 'triangle', 0.25, 0.45);
+        this.playTone(880, 440, 'sine', 0.18, 0.16);
+      },
+      victory() {
+        const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+        scale.forEach((f, i) => this.playTone(f, f, 'triangle', 0.35, 0.2, i * 0.11));
+      }
+    };
+
+    /**
+     * ============================================================================
+     * 2. 金色勝利煙火特效
+     * ============================================================================
+     */
+    const Fireworks = {
+      canvas: document.getElementById('fireworksCanvas'),
+      ctx: null,
+      particles: [],
+      running: false,
+      timer: null,
+      rafId: null,
+
+      start() {
+        this.canvas.classList.remove('hidden');
+        this.ctx = this.canvas.getContext('2d');
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        this.running = true;
+        this.particles = [];
+        this.burst();
+        this.timer = setInterval(() => this.burst(), 700);
+        this.loop();
+      },
+
+      stop() {
+        this.running = false;
+        clearInterval(this.timer);
+        if (this.rafId) cancelAnimationFrame(this.rafId);
+        this.canvas.classList.add('hidden');
+      },
+
+      resize() {
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+      },
+
+      burst() {
+        if (!this.running) return;
+        const cx = (0.15 + Math.random() * 0.7) * this.canvas.width;
+        const cy = (0.1 + Math.random() * 0.4) * this.canvas.height;
+        const palette = ['#fde047', '#f59e0b', '#fef08a', '#fb7185', '#ffffff'];
+        for (let i = 0; i < 56; i++) {
+          const ang = (Math.PI * 2 * i) / 56 + (Math.random() - 0.5) * 0.18;
+          const spd = 2 + Math.random() * 4.5;
+          this.particles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            alpha: 1,
+            decay: 0.013 + Math.random() * 0.012,
+            color: palette[Math.floor(Math.random() * palette.length)],
+            size: 2 + Math.random() * 2.5
+          });
+        }
+      },
+
+      loop() {
+        if (!this.running) return;
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.05;
+          p.alpha -= p.decay;
+          if (p.alpha <= 0) {
+            this.particles.splice(i, 1);
+            continue;
+          }
+          this.ctx.globalAlpha = p.alpha;
+          this.ctx.fillStyle = p.color;
+          this.ctx.beginPath();
+          this.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          this.ctx.fill();
+        }
+        this.ctx.globalAlpha = 1;
+        this.rafId = requestAnimationFrame(() => this.loop());
+      }
+    };
+
+    /**
+     * ============================================================================
+     * 3. 顯式遊戲狀態機與台灣暗棋核心規則
+     * ============================================================================
+     */
+    const ROWS = 4;
+    const COLS = 8;
+
+    const PIECE_ROSTER = [
+      { color: 'red', type: 'king',     rank: 7, name: '帥', value: 100, count: 1 },
+      { color: 'red', type: 'advisor',  rank: 6, name: '仕', value: 60,  count: 2 },
+      { color: 'red', type: 'elephant', rank: 5, name: '相', value: 45,  count: 2 },
+      { color: 'red', type: 'rook',     rank: 4, name: '俥', value: 35,  count: 2 },
+      { color: 'red', type: 'knight',   rank: 3, name: '傌', value: 25,  count: 2 },
+      { color: 'red', type: 'cannon',   rank: 2, name: '炮', value: 40,  count: 2 },
+      { color: 'red', type: 'pawn',     rank: 1, name: '兵', value: 15,  count: 5 },
+
+      { color: 'black', type: 'king',     rank: 7, name: '將', value: 100, count: 1 },
+      { color: 'black', type: 'advisor',  rank: 6, name: '士', value: 60,  count: 2 },
+      { color: 'black', type: 'elephant', rank: 5, name: '象', value: 45,  count: 2 },
+      { color: 'black', type: 'rook',     rank: 4, name: '車', value: 35,  count: 2 },
+      { color: 'black', type: 'knight',   rank: 3, name: '馬', value: 25,  count: 2 },
+      { color: 'black', type: 'cannon',   rank: 2, name: '包', value: 40,  count: 2 },
+      { color: 'black', type: 'pawn',     rank: 1, name: '卒', value: 15,  count: 5 },
+    ];
+
+    const DIFF_LABELS = {
+      easy: '初窺門徑',
+      medium: '運籌帷幄',
+      hard: '御前國手'
+    };
+
+    const gameState = {
+      board: [],
+      turn: 'player',         // 'player' | 'ai'
+      playerColor: null,      // null | 'red' | 'black'
+      aiColor: null,          // null | 'red' | 'black'
+      selected: null,         // null | { r, c }
+      validMoves: [],         // [{ r, c, type: 'move' | 'capture' }]
+      isAnimating: false,     // 動畫鎖（嚴格使用 try/finally 確保絕不卡死）
+      gameOver: false,
+      noCaptureMoves: 0,
+      moveCount: 0,
+      capturedRed: [],
+      capturedBlack: [],
+      lastMove: null,         // { fromR, fromC, toR, toC }
+      lastActionDesc: '開局就緒，請閣下翻開第一顆暗棋。',
+      history: []             // 悔棋快照堆疊
+    };
+
+    // 初始化 32 顆棋子並隨機洗牌
+    function initNewGame() {
+      Fireworks.stop();
+      const deck = [];
+      let nextId = 1;
+      PIECE_ROSTER.forEach(item => {
+        for (let i = 0; i < item.count; i++) {
+          deck.push({
+            id: nextId++,
+            color: item.color,
+            type: item.type,
+            rank: item.rank,
+            name: item.name,
+            value: item.value,
+            faceUp: false
+          });
+        }
+      });
+
+      // Fisher-Yates 洗牌
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+
+      gameState.board = [];
+      let ptr = 0;
+      for (let r = 0; r < ROWS; r++) {
+        const row = [];
+        for (let c = 0; c < COLS; c++) {
+          row.push(deck[ptr++]);
+        }
+        gameState.board.push(row);
+      }
+
+      gameState.turn = 'player';
+      gameState.playerColor = null;
+      gameState.aiColor = null;
+      gameState.selected = null;
+      gameState.validMoves = [];
+      gameState.isAnimating = false;
+      gameState.gameOver = false;
+      gameState.noCaptureMoves = 0;
+      gameState.moveCount = 0;
+      gameState.capturedRed = [];
+      gameState.capturedBlack = [];
+      gameState.lastMove = null;
+      gameState.lastActionDesc = '開局就緒，請閣下翻開第一顆暗棋。';
+      gameState.history = [];
+
+      document.getElementById('victoryModal').classList.add('hidden');
+      renderAll();
+    }
+
+    // 保存悔棋快照
+    function pushHistory() {
+      const boardCopy = gameState.board.map(row => row.map(cell => cell ? { ...cell } : null));
+      gameState.history.push({
+        board: boardCopy,
+        playerColor: gameState.playerColor,
+        aiColor: gameState.aiColor,
+        noCaptureMoves: gameState.noCaptureMoves,
+        moveCount: gameState.moveCount,
+        capturedRed: gameState.capturedRed.map(p => ({ ...p })),
+        capturedBlack: gameState.capturedBlack.map(p => ({ ...p })),
+        lastMove: gameState.lastMove ? { ...gameState.lastMove } : null,
+        lastActionDesc: gameState.lastActionDesc
+      });
+      if (gameState.history.length > 20) gameState.history.shift();
+    }
+
+    // 執行悔棋
+    function undoLastTurn() {
+      if (gameState.isAnimating || gameState.turn !== 'player' || gameState.gameOver) return;
+      if (gameState.history.length === 0) return;
+
+      const snap = gameState.history.pop();
+      gameState.board = snap.board;
+      gameState.playerColor = snap.playerColor;
+      gameState.aiColor = snap.aiColor;
+      gameState.noCaptureMoves = snap.noCaptureMoves;
+      gameState.moveCount = snap.moveCount;
+      gameState.capturedRed = snap.capturedRed;
+      gameState.capturedBlack = snap.capturedBlack;
+      gameState.lastMove = snap.lastMove;
+      gameState.lastActionDesc = '【悔棋】時光回溯一步，請閣下重新落子。';
+      gameState.selected = null;
+      gameState.validMoves = [];
+      gameState.turn = 'player';
+
+      AudioFX.flip();
+      showToast('已退回上一步');
+      renderAll();
+    }
+
+    // 台灣暗棋吃子階級判斷
+    function canCaptureStandard(attacker, target) {
+      if (!attacker || !target) return false;
+      if (!attacker.faceUp || !target.faceUp) return false;
+      if (attacker.color === target.color) return false;
+
+      // 兵/卒(1) 可吃 帥/將(7)，帥/將(7) 不可吃 兵/卒(1)
+      if (attacker.rank === 1 && target.rank === 7) return true;
+      if (attacker.rank === 7 && target.rank === 1) return false;
+
+      // 大吃小或同級互吃
+      return attacker.rank >= target.rank;
+    }
+
+    // 計算指定座標 (r, c) 棋子的所有合法移動與吃子目標
+    function getValidMoves(r, c, boardRef = gameState.board) {
+      const piece = boardRef[r][c];
+      if (!piece || !piece.faceUp) return [];
+
+      const moves = [];
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+      if (piece.rank === 2) {
+        // 【炮 / 包】
+        // 1. 相鄰空格可移動 1 步
+        // 2. 四個方向直線掃描，隔著恰好 1 顆任意棋子（炮架）可吃掉再下一顆敵方明子
+        dirs.forEach(([dr, dc]) => {
+          const adjR = r + dr;
+          const adjC = c + dc;
+          if (adjR >= 0 && adjR < ROWS && adjC >= 0 && adjC < COLS && boardRef[adjR][adjC] === null) {
+            moves.push({ r: adjR, c: adjC, type: 'move' });
+          }
+
+          let mountCount = 0;
+          let nr = r + dr;
+          let nc = c + dc;
+          while (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+            const cell = boardRef[nr][nc];
+            if (cell !== null) {
+              mountCount++;
+              if (mountCount === 2) {
+                if (cell.faceUp && cell.color !== piece.color) {
+                  moves.push({ r: nr, c: nc, type: 'capture' });
+                }
+                break;
+              }
+            }
+            nr += dr;
+            nc += dc;
+          }
+        });
+      } else {
+        // 【一般棋子】上下左右一格移動或吃子
+        dirs.forEach(([dr, dc]) => {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+            const target = boardRef[nr][nc];
+            if (target === null) {
+              moves.push({ r: nr, c: nc, type: 'move' });
+            } else if (target.faceUp && canCaptureStandard(piece, target)) {
+              moves.push({ r: nr, c: nc, type: 'capture' });
+            }
+          }
+        });
+      }
+
+      return moves;
+    }
+
+    // 取得某陣營所有合法行動（翻棋 + 移動 + 吃子）
+    function getAllLegalActionsForSide(sideColor, boardRef = gameState.board) {
+      const actions = [];
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const p = boardRef[r][c];
+          if (!p) continue;
+          if (!p.faceUp) {
+            actions.push({ kind: 'flip', r, c });
+          } else if (p.color === sideColor) {
+            const vMoves = getValidMoves(r, c, boardRef);
+            vMoves.forEach(m => {
+              actions.push({
+                kind: m.type,
+                fromR: r,
+                fromC: c,
+                toR: m.r,
+                toC: m.c
+              });
+            });
+          }
+        }
+      }
+      return actions;
+    }
+
+    /**
+     * ============================================================================
+     * 4. 統一棋格點擊處理器 (單一入口，零事件冒泡錯誤)
+     * ============================================================================
+     */
+    async function handleCellClick(r, c) {
+      if (gameState.gameOver || gameState.isAnimating || gameState.turn !== 'player') {
+        return;
+      }
+
+      const clickedPiece = gameState.board[r][c];
+
+      // 情況 A：已選中己方明棋，且點擊的格子位於 validMoves 內 -> 執行移動或吃子
+      if (gameState.selected) {
+        const chosenMove = gameState.validMoves.find(m => m.r === r && m.c === c);
+        if (chosenMove) {
+          await performMoveOrCapture(gameState.selected.r, gameState.selected.c, r, c, chosenMove.type, 'player');
+          return;
+        }
+      }
+
+      // 情況 B：點擊未翻開的暗棋 -> 翻開棋子（若為首翻則同時決定雙方陣營）
+      if (clickedPiece && !clickedPiece.faceUp) {
+        await performFlip(r, c, 'player');
+        return;
+      }
+
+      // 情況 C：點擊己方已翻開的明棋 -> 選取（若已選中同一顆則取消選取）
+      if (clickedPiece && clickedPiece.faceUp && clickedPiece.color === gameState.playerColor) {
+        if (gameState.selected && gameState.selected.r === r && gameState.selected.c === c) {
+          gameState.selected = null;
+          gameState.validMoves = [];
+        } else {
+          gameState.selected = { r, c };
+          gameState.validMoves = getValidMoves(r, c);
+          AudioFX.flip();
+        }
+        renderBoard();
+        return;
+      }
+
+      // 情況 D：點擊空格或不可吃的敵方明棋 -> 提示並取消選取
+      AudioFX.thud();
+      if (clickedPiece && clickedPiece.faceUp && clickedPiece.color !== gameState.playerColor) {
+        if (gameState.selected) {
+          showToast('階級不足或距離不符，無法吃掉該敵子！');
+        } else {
+          showToast('此為敵方棋子，請點選己方棋子或翻開暗棋！');
+        }
+      } else if (gameState.selected) {
+        showToast('無法移動至此處！');
+      }
+
+      if (gameState.selected) {
+        gameState.selected = null;
+        gameState.validMoves = [];
+        renderBoard();
+      }
+    }
+
+    // 執行翻棋動作（包含 3D 翻轉動畫與嚴格狀態解鎖）
+    async function performFlip(r, c, actor) {
+      const piece = gameState.board[r][c];
+      if (!piece || piece.faceUp) return;
+
+      gameState.isAnimating = true;
+      try {
+        if (actor === 'player') pushHistory();
+
+        piece.faceUp = true;
+        gameState.selected = null;
+        gameState.validMoves = [];
+        gameState.moveCount++;
+        gameState.noCaptureMoves = 0;
+        gameState.lastMove = { fromR: r, fromC: c, toR: r, toC: c };
+
+        AudioFX.flip();
+
+        if (gameState.playerColor === null) {
+          gameState.playerColor = piece.color;
+          gameState.aiColor = piece.color === 'red' ? 'black' : 'red';
+          const royalMsg = piece.color === 'red'
+            ? '御旨已定：您執紅棋，AI 軍師執黑棋！'
+            : '御旨已定：您執黑棋，AI 軍師執紅棋！';
+          gameState.lastActionDesc = `【首翻定色】翻出「${piece.name}」，${royalMsg}`;
+          showToast(royalMsg);
+        } else {
+          const who = actor === 'player' ? '閣下' : 'AI 軍師';
+          const colorTxt = piece.color === 'red' ? '紅' : '黑';
+          gameState.lastActionDesc = `${who}翻開 (${r + 1},${c + 1}) 的【${colorTxt}${piece.name}】`;
+        }
+
+        renderAll({ flipR: r, flipC: c });
+        await sleep(360);
+      } finally {
+        gameState.isAnimating = false;
+      }
+
+      afterTurnCompleted();
+    }
+
+    // 執行移動或吃子動作（包含滑動殘影與吃子光影）
+    async function performMoveOrCapture(fromR, fromC, toR, toC, moveType, actor) {
+      const attacker = gameState.board[fromR][fromC];
+      const target = gameState.board[toR][toC];
+      if (!attacker) return;
+
+      gameState.isAnimating = true;
+      try {
+        if (actor === 'player') pushHistory();
+
+        gameState.selected = null;
+        gameState.validMoves = [];
+
+        // 執行平滑滑動視覺動畫
+        await animateSlideGhost(fromR, fromC, toR, toC, attacker);
+
+        gameState.board[toR][toC] = attacker;
+        gameState.board[fromR][fromC] = null;
+        gameState.moveCount++;
+        gameState.lastMove = { fromR, fromC, toR, toC };
+
+        const who = actor === 'player' ? '閣下' : 'AI 軍師';
+        if (moveType === 'capture' && target) {
+          gameState.noCaptureMoves = 0;
+          if (target.color === 'red') gameState.capturedRed.push(target);
+          else gameState.capturedBlack.push(target);
+
+          AudioFX.capture();
+          gameState.lastActionDesc = `⚔️ ${who}以「${attacker.name}」斬殺【${target.name}】！`;
+          renderAll();
+          spawnCaptureBurst(toR, toC);
+        } else {
+          gameState.noCaptureMoves++;
+          AudioFX.move();
+          gameState.lastActionDesc = `${who}將「${attacker.name}」移至 (${toR + 1},${toC + 1})`;
+          renderAll();
+        }
+      } finally {
+        gameState.isAnimating = false;
+      }
+
+      afterTurnCompleted();
+    }
+
+    // 回合結束後的勝負檢查與回合切換
+    function afterTurnCompleted() {
+      // 1. 全殲判定
+      if (gameState.capturedRed.length >= 16) {
+        const playerWon = gameState.playerColor === 'black';
+        endMatch(playerWon ? 'player' : 'ai', '紅方十六員將士全數陣亡，黑方大獲全勝！');
+        return;
+      }
+      if (gameState.capturedBlack.length >= 16) {
+        const playerWon = gameState.playerColor === 'red';
+        endMatch(playerWon ? 'player' : 'ai', '黑方十六員將士全數陣亡，紅方大獲全勝！');
+        return;
+      }
+
+      // 2. 50 步無翻無吃和局判定
+      if (gameState.noCaptureMoves >= 50) {
+        endMatch('draw', '雙方鏖戰五十步皆無翻棋與吃子，勢均力敵，判為和局！');
+        return;
+      }
+
+      // 3. 切換回合並檢查下一位行動者是否無合法步（困斃）
+      gameState.turn = gameState.turn === 'player' ? 'ai' : 'player';
+      const nextSideColor = gameState.turn === 'player' ? gameState.playerColor : gameState.aiColor;
+      const legalActions = getAllLegalActionsForSide(nextSideColor);
+
+      if (legalActions.length === 0) {
+        const winner = gameState.turn === 'player' ? 'ai' : 'player';
+        const loserName = gameState.turn === 'player' ? '閣下' : 'AI 軍師';
+        endMatch(winner, `${loserName}已無任何合法步可走（困斃），勝負已分！`);
+        return;
+      }
+
+      renderStatusPanels();
+
+      if (gameState.turn === 'ai') {
+        setTimeout(() => {
+          if (!gameState.gameOver && gameState.turn === 'ai') {
+            runAITurn();
+          }
+        }, 650);
+      }
+    }
+
+    // 結束對局並顯示聖旨彈窗
+    function endMatch(winner, reason) {
+      gameState.gameOver = true;
+      gameState.isAnimating = false;
+      renderStatusPanels();
+
+      const diffVal = document.getElementById('difficultySelect').value;
+      document.getElementById('modalDesc').textContent = reason;
+      document.getElementById('modalMoves').textContent = `${gameState.moveCount} 步`;
+      document.getElementById('modalDiff').textContent = DIFF_LABELS[diffVal];
+
+      const titleEl = document.getElementById('modalTitle');
+      const subEl = document.getElementById('modalSubtitle');
+
+      if (winner === 'player') {
+        subEl.textContent = '奉天承運・御前捷報';
+        titleEl.textContent = '大 獲 全 勝';
+        titleEl.className = 'font-calligraphy text-5xl text-palace-goldLight mb-3';
+        AudioFX.victory();
+        Fireworks.start();
+      } else if (winner === 'ai') {
+        subEl.textContent = '勝敗乃兵家常事';
+        titleEl.textContent = '惜 敗 一 籌';
+        titleEl.className = 'font-calligraphy text-5xl text-red-400 mb-3';
+      } else {
+        subEl.textContent = '旗鼓相當・平分秋色';
+        titleEl.textContent = '握 手 言 和';
+        titleEl.className = 'font-calligraphy text-5xl text-amber-300 mb-3';
+      }
+
+      setTimeout(() => {
+        document.getElementById('victoryModal').classList.remove('hidden');
+      }, 500);
+    }
+
+    /**
+     * ============================================================================
+     * 5. AI 軍師智能決策引擎 (初窺門徑 / 運籌帷幄 / 御前國手)
+     * ============================================================================
+     */
+    async function runAITurn() {
+      const actions = getAllLegalActionsForSide(gameState.aiColor);
+      if (actions.length === 0) return;
+
+      const diff = document.getElementById('difficultySelect').value;
+      let chosen = null;
+
+      if (diff === 'easy') {
+        const captures = actions.filter(a => a.kind === 'capture');
+        if (captures.length > 0 && Math.random() < 0.7) {
+          chosen = captures[Math.floor(Math.random() * captures.length)];
+        } else {
+          chosen = actions[Math.floor(Math.random() * actions.length)];
+        }
+      } else {
+        const isHard = diff === 'hard';
+        chosen = selectBestAIAction(actions, isHard);
+      }
+
+      if (chosen.kind === 'flip') {
+        await performFlip(chosen.r, chosen.c, 'ai');
+      } else {
+        await performMoveOrCapture(chosen.fromR, chosen.fromC, chosen.toR, chosen.toC, chosen.kind, 'ai');
+      }
+    }
+
+    function selectBestAIAction(actions, isHard) {
+      let bestScore = -Infinity;
+      let bestList = [];
+      const currentThreats = computeThreatMap(gameState.board, gameState.aiColor, gameState.playerColor);
+
+      actions.forEach(act => {
+        let score = 0;
+
+        if (act.kind === 'capture') {
+          const attacker = gameState.board[act.fromR][act.fromC];
+          const target = gameState.board[act.toR][act.toC];
+          score += target.value * 2.5;
+
+          const fromKey = `${act.fromR},${act.fromC}`;
+          if (currentThreats[fromKey]) {
+            score += currentThreats[fromKey] * 1.1;
+          }
+
+          if (isHard) {
+            const sim = cloneAndApply(gameState.board, act.fromR, act.fromC, act.toR, act.toC);
+            const afterThreats = computeThreatMap(sim, gameState.aiColor, gameState.playerColor);
+            if (afterThreats[`${act.toR},${act.toC}`]) {
+              score -= attacker.value * 1.5;
+            }
+          }
+        } else if (act.kind === 'move') {
+          const piece = gameState.board[act.fromR][act.fromC];
+          const fromKey = `${act.fromR},${act.fromC}`;
+          const toKey = `${act.toR},${act.toC}`;
+
+          // 逃離高階敵子威脅
+          if (currentThreats[fromKey]) {
+            score += currentThreats[fromKey] * 1.4;
+          }
+
+          // 避免送入虎口
+          const sim = cloneAndApply(gameState.board, act.fromR, act.fromC, act.toR, act.toC);
+          const afterThreats = computeThreatMap(sim, gameState.aiColor, gameState.playerColor);
+          if (afterThreats[toKey]) {
+            score -= piece.value * 1.7;
+          } else if (isHard) {
+            // 國手級：主動逼近並威脅高價值敵子
+            const nextTargets = getValidMoves(act.toR, act.toC, sim).filter(m => m.type === 'capture');
+            nextTargets.forEach(m => {
+              const victim = sim[m.r][m.c];
+              if (victim) score += victim.value * 0.5;
+            });
+          }
+
+          score += (Math.random() - 0.5) * 8;
+        } else if (act.kind === 'flip') {
+          score += 55;
+          const maxThreatVal = Math.max(0, ...Object.values(currentThreats));
+          if (maxThreatVal >= 35) {
+            score -= maxThreatVal * 0.8;
+          }
+
+          if (isHard) {
+            const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+            dirs.forEach(([dr, dc]) => {
+              const nr = act.r + dr;
+              const nc = act.c + dc;
+              if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                const adj = gameState.board[nr][nc];
+                if (adj && adj.faceUp && adj.color === gameState.playerColor && adj.rank >= 4) {
+                  score -= 35; // 避免在敵方大子旁盲目翻棋
+                }
+              }
+            });
+          }
+          score += (Math.random() - 0.5) * 14;
+        }
+
+        if (score > bestScore + 1e-5) {
+          bestScore = score;
+          bestList = [act];
+        } else if (Math.abs(score - bestScore) <= 1e-5) {
+          bestList.push(act);
+        }
+      });
+
+      return bestList[Math.floor(Math.random() * bestList.length)];
+    }
+
+    function cloneAndApply(board, fromR, fromC, toR, toC) {
+      const copy = board.map(r => r.map(c => c ? { ...c } : null));
+      copy[toR][toC] = copy[fromR][fromC];
+      copy[fromR][fromC] = null;
+      return copy;
+    }
+
+    function computeThreatMap(board, myColor, enemyColor) {
+      const map = {};
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const p = board[r][c];
+          if (!p || !p.faceUp || p.color !== enemyColor) continue;
+          const moves = getValidMoves(r, c, board);
+          moves.forEach(m => {
+            if (m.type === 'capture') {
+              const victim = board[m.r][m.c];
+              if (victim && victim.color === myColor) {
+                const k = `${m.r},${m.c}`;
+                map[k] = Math.max(map[k] || 0, victim.value);
+              }
+            }
+          });
+        }
+      }
+      return map;
+    }
+
+    /**
+     * ============================================================================
+     * 6. 視圖渲染與動畫輔助函數
+     * ============================================================================
+     */
+    const boardContainer = document.getElementById('chessBoard');
+    const cellElements = []; // 32 個固定 DOM 節點快取
+
+    // 一次性建立 32 個固定棋格，並各自綁定唯一的 handleCellClick(r, c)
+    function buildBoardGrid() {
+      boardContainer.innerHTML = '';
+      for (let r = 0; r < ROWS; r++) {
+        cellElements[r] = [];
+        for (let c = 0; c < COLS; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'board-cell';
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.addEventListener('click', () => handleCellClick(r, c));
+          boardContainer.appendChild(cell);
+          cellElements[r][c] = cell;
+        }
+      }
+    }
+
+    function renderAll(animHint = null) {
+      renderBoard(animHint);
+      renderGraveyards();
+      renderStatusPanels();
+    }
+
+    function renderBoard(animHint = null) {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = cellElements[r][c];
+          cell.innerHTML = '';
+          cell.classList.remove('is-selected', 'last-from', 'last-to');
+
+          // 標記上一步起終點
+          if (gameState.lastMove) {
+            if (gameState.lastMove.fromR === r && gameState.lastMove.fromC === c) {
+              cell.classList.add('last-from');
+            }
+            if (gameState.lastMove.toR === r && gameState.lastMove.toC === c) {
+              cell.classList.add('last-to');
+            }
+          }
+
+          // 標記選中狀態
+          if (gameState.selected && gameState.selected.r === r && gameState.selected.c === c) {
+            cell.classList.add('is-selected');
+          }
+
+          const moveHint = gameState.validMoves.find(m => m.r === r && m.c === c);
+
+          // 若為合法空位移動格 -> 渲染發光翡翠綠指示點
+          if (moveHint && moveHint.type === 'move') {
+            const dot = document.createElement('div');
+            dot.className = 'w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-emerald-400 shadow-[0_0_14px_#34d399] animate-pulse z-20';
+            cell.appendChild(dot);
+          }
+
+          const piece = gameState.board[r][c];
+          if (piece) {
+            const stage = document.createElement('div');
+            stage.className = 'piece-stage z-10';
+
+            const disc = document.createElement('div');
+            disc.className = 'piece-disc';
+
+            const isJustFlipped = animHint && animHint.flipR === r && animHint.flipC === c;
+            if (piece.faceUp && !isJustFlipped) {
+              disc.classList.add('face-up');
+            } else if (isJustFlipped) {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => disc.classList.add('face-up'));
+              });
+            }
+
+            // 背面
+            const back = document.createElement('div');
+            back.className = 'disc-side disc-back';
+            back.innerHTML = `
+              <svg class="w-3/5 h-3/5 text-palace-gold/80" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6">
+                <circle cx="20" cy="20" r="14" />
+                <path d="M20 6 A7 7 0 0 1 20 20 A7 7 0 0 0 20 34" />
+                <circle cx="20" cy="13" r="1.8" fill="currentColor" />
+                <circle cx="20" cy="27" r="1.8" fill="currentColor" />
+              </svg>
+            `;
+
+            // 正面
+            const front = document.createElement('div');
+            const colorClass = piece.color === 'red' ? 'text-[#b91c1c]' : 'text-[#1c1917]';
+            front.className = `disc-side disc-front ${colorClass}`;
+            front.innerHTML = `
+              <span class="font-calligraphy text-2xl sm:text-3xl md:text-4xl leading-none drop-shadow-[0_1px_0_rgba(255,255,255,0.85)]">
+                ${piece.name}
+              </span>
+            `;
+
+            disc.appendChild(back);
+            disc.appendChild(front);
+            stage.appendChild(disc);
+            cell.appendChild(stage);
+
+            // 若為合法吃子目標 -> 渲染脈衝紅色準星光環
+            if (moveHint && moveHint.type === 'capture') {
+              const targetRing = document.createElement('div');
+              targetRing.className = 'absolute inset-1 rounded-full border-2 border-dashed border-rose-500 shadow-[0_0_16px_rgba(244,63,94,0.95)] animate-ping z-20';
+              targetRing.style.animationDuration = '1.4s';
+              cell.appendChild(targetRing);
+
+              const solidRing = document.createElement('div');
+              solidRing.className = 'absolute inset-1 rounded-full border-2 border-rose-500 z-20';
+              cell.appendChild(solidRing);
+            }
+          }
+        }
+      }
+    }
+
+    function renderGraveyards() {
+      const redEl = document.getElementById('redGraveyard');
+      const blackEl = document.getElementById('blackGraveyard');
+      document.getElementById('redGraveCount').textContent = gameState.capturedRed.length;
+      document.getElementById('blackGraveCount').textContent = gameState.capturedBlack.length;
+
+      redEl.innerHTML = gameState.capturedRed.length === 0
+        ? '<span class="text-[11px] text-amber-200/35 italic">尚無折損</span>'
+        : gameState.capturedRed.map(p => `
+            <span class="w-7 h-7 rounded-full bg-[#f3e4c3] border border-amber-600 text-[#b91c1c] font-calligraphy text-base flex items-center justify-center shadow">
+              ${p.name}
+            </span>
+          `).join('');
+
+      blackEl.innerHTML = gameState.capturedBlack.length === 0
+        ? '<span class="text-[11px] text-amber-200/35 italic">尚無折損</span>'
+        : gameState.capturedBlack.map(p => `
+            <span class="w-7 h-7 rounded-full bg-[#f3e4c3] border border-amber-600 text-[#1c1917] font-calligraphy text-base flex items-center justify-center shadow">
+              ${p.name}
+            </span>
+          `).join('');
+    }
+
+    function renderStatusPanels() {
+      const pIcon = document.getElementById('playerSideIcon');
+      const aIcon = document.getElementById('aiSideIcon');
+      const pBadge = document.getElementById('playerTurnBadge');
+      const aBadge = document.getElementById('aiTurnBadge');
+      const pPanel = document.getElementById('playerPanel');
+      const aPanel = document.getElementById('aiPanel');
+      const announce = document.getElementById('announcementText');
+
+      if (gameState.playerColor === 'red') {
+        pIcon.textContent = '紅帥';
+        pIcon.className = 'w-10 h-10 rounded-full bg-red-900 border-2 border-palace-gold flex items-center justify-center font-calligraphy text-lg text-amber-200 shadow';
+        aIcon.textContent = '黑將';
+        aIcon.className = 'w-10 h-10 rounded-full bg-stone-900 border-2 border-palace-gold flex items-center justify-center font-calligraphy text-lg text-stone-200 shadow';
+        document.getElementById('playerDeadCount').textContent = `${gameState.capturedRed.length} / 16`;
+        document.getElementById('aiDeadCount').textContent = `${gameState.capturedBlack.length} / 16`;
+        document.getElementById('playerStatusSub').textContent = `執紅軍・尚餘 ${16 - gameState.capturedRed.length} 子`;
+        document.getElementById('aiStatusSub').textContent = `執黑軍・尚餘 ${16 - gameState.capturedBlack.length} 子`;
+        document.getElementById('debugColorBadge').textContent = '玩家陣營：紅方';
+      } else if (gameState.playerColor === 'black') {
+        pIcon.textContent = '黑將';
+        pIcon.className = 'w-10 h-10 rounded-full bg-stone-900 border-2 border-palace-gold flex items-center justify-center font-calligraphy text-lg text-stone-200 shadow';
+        aIcon.textContent = '紅帥';
+        aIcon.className = 'w-10 h-10 rounded-full bg-red-900 border-2 border-palace-gold flex items-center justify-center font-calligraphy text-lg text-amber-200 shadow';
+        document.getElementById('playerDeadCount').textContent = `${gameState.capturedBlack.length} / 16`;
+        document.getElementById('aiDeadCount').textContent = `${gameState.capturedRed.length} / 16`;
+        document.getElementById('playerStatusSub').textContent = `執黑軍・尚餘 ${16 - gameState.capturedBlack.length} 子`;
+        document.getElementById('aiStatusSub').textContent = `執紅軍・尚餘 ${16 - gameState.capturedRed.length} 子`;
+        document.getElementById('debugColorBadge').textContent = '玩家陣營：黑方';
+      } else {
+        pIcon.textContent = '未定';
+        pIcon.className = 'w-10 h-10 rounded-full bg-stone-800 border-2 border-palace-gold flex items-center justify-center font-calligraphy text-lg text-palace-goldLight shadow';
+        aIcon.textContent = '未定';
+        aIcon.className = 'w-10 h-10 rounded-full bg-stone-800 border-2 border-palace-gold flex items-center justify-center font-calligraphy text-lg text-palace-goldLight shadow';
+        document.getElementById('playerDeadCount').textContent = '0 / 16';
+        document.getElementById('aiDeadCount').textContent = '0 / 16';
+        document.getElementById('playerStatusSub').textContent = '點擊任一暗棋翻開首子定色';
+        document.getElementById('aiStatusSub').textContent = '靜候開局';
+        document.getElementById('debugColorBadge').textContent = '玩家陣營：未定';
+      }
+
+      document.getElementById('statusTurnInfo').textContent = `回合：第 ${gameState.moveCount} 步`;
+      document.getElementById('statusDrawInfo').textContent = `無翻無吃：${gameState.noCaptureMoves} / 50`;
+      document.getElementById('lastActionText').textContent = gameState.lastActionDesc;
+      document.getElementById('debugTurnBadge').textContent = `當前回合：${gameState.turn === 'player' ? '玩家' : 'AI 軍師'}`;
+
+      document.getElementById('undoBtn').disabled = gameState.isAnimating || gameState.turn !== 'player' || gameState.gameOver || gameState.history.length === 0;
+
+      if (gameState.turn === 'player' && !gameState.gameOver) {
+        pBadge.classList.remove('hidden');
+        aBadge.classList.add('hidden');
+        pPanel.classList.add('ring-2', 'ring-palace-gold', 'bg-palace-red/35');
+        aPanel.classList.remove('ring-2', 'ring-palace-gold', 'bg-palace-red/35');
+        announce.textContent = gameState.playerColor === null
+          ? '請點擊棋盤上任一暗棋，翻開首子以定紅黑！'
+          : '輪到閣下行動：可翻開暗棋，或點擊己方明棋移動／吃子。';
+      } else if (!gameState.gameOver) {
+        pBadge.classList.add('hidden');
+        aBadge.classList.remove('hidden');
+        aPanel.classList.add('ring-2', 'ring-palace-gold', 'bg-palace-red/35');
+        pPanel.classList.remove('ring-2', 'ring-palace-gold', 'bg-palace-red/35');
+        announce.textContent = 'AI 軍師推演中...';
+      }
+    }
+
+    function animateSlideGhost(fromR, fromC, toR, toC, piece) {
+      return new Promise(resolve => {
+        const fromCell = cellElements[fromR][fromC];
+        const toCell = cellElements[toR][toC];
+        const fromRect = fromCell.getBoundingClientRect();
+        const toRect = toCell.getBoundingClientRect();
+
+        const origStage = fromCell.querySelector('.piece-stage');
+        if (origStage) origStage.style.opacity = '0';
+
+        const size = Math.min(fromRect.width, fromRect.height) * 0.84;
+        const ghost = document.createElement('div');
+        const colorClass = piece.color === 'red' ? 'text-[#b91c1c]' : 'text-[#1c1917]';
+        ghost.className = `slide-ghost ${colorClass}`;
+        ghost.style.width = `${size}px`;
+        ghost.style.height = `${size}px`;
+        ghost.style.left = `${fromRect.left + (fromRect.width - size) / 2}px`;
+        ghost.style.top = `${fromRect.top + (fromRect.height - size) / 2}px`;
+        ghost.innerHTML = `<span class="font-calligraphy text-2xl sm:text-3xl md:text-4xl leading-none">${piece.name}</span>`;
+
+        document.body.appendChild(ghost);
+        const dx = toRect.left - fromRect.left;
+        const dy = toRect.top - fromRect.top;
+
+        requestAnimationFrame(() => {
+          ghost.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
+        });
+
+        setTimeout(() => {
+          ghost.remove();
+          resolve();
+        }, 250);
+      });
+    }
+
+    function spawnCaptureBurst(r, c) {
+      const cell = cellElements[r][c];
+      if (!cell) return;
+      const ring = document.createElement('div');
+      ring.className = 'capture-burst';
+      cell.appendChild(ring);
+      setTimeout(() => ring.remove(), 560);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastText').textContent = msg;
+      banner.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.add('opacity-0');
+      }, 1900);
+    }
+
+    function sleep(ms) {
+      return new Promise(res => setTimeout(res, ms));
+    }
+
+    // 綁定全域控制按鈕事件
+    window.addEventListener('DOMContentLoaded', () => {
+      buildBoardGrid();
+      initNewGame();
+
+      document.getElementById('newGameBtn').addEventListener('click', () => {
+        AudioFX.flip();
+        initNewGame();
+      });
+
+      document.getElementById('modalRestartBtn').addEventListener('click', () => {
+        AudioFX.flip();
+        initNewGame();
+      });
+
+      document.getElementById('undoBtn').addEventListener('click', undoLastTurn);
+
+      document.getElementById('rulesBtn').addEventListener('click', () => {
+        document.getElementById('rulesModal').classList.remove('hidden');
+      });
+
+      document.getElementById('closeRulesBtn').addEventListener('click', () => {
+        document.getElementById('rulesModal').classList.add('hidden');
+      });
+
+      document.getElementById('soundBtn').addEventListener('click', () => {
+        AudioFX.enabled = !AudioFX.enabled;
+        document.getElementById('soundIcon').textContent = AudioFX.enabled ? '🔊' : '🔇';
+        document.getElementById('soundText').textContent = AudioFX.enabled ? '音效開' : '靜音';
+        if (AudioFX.enabled) AudioFX.flip();
+      });
+
+      document.getElementById('difficultySelect').addEventListener('change', (e) => {
+        showToast(`AI 軍師棋力已切換為「${DIFF_LABELS[e.target.value]}」`);
+      });
+    });
+  </script>
+</body>
+</html>
