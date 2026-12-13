@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>翻牌大挑戰</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: linear-gradient(135deg, #ffeef4, #eef6ff, #fff9e6);
+      color: #2b2d42;
+      display: flex;
+      justify-content: center;
+      padding: 20px 14px 40px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+    }
+
+    .panel {
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      color: #ff5d8f;
+      margin-bottom: 12px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      min-height: 44px;
+      font-size: 0.95rem;
+      font-weight: bold;
+      cursor: pointer;
+      background: #edf2ff;
+      color: #2b2d42;
+    }
+
+    button.active {
+      background: #ff75a0;
+      color: #ffffff;
+    }
+
+    .btn-start {
+      background: #4dabf7;
+      color: #ffffff;
+    }
+
+    .btn-restart {
+      background: #ffd43b;
+      color: #3d2c00;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .stat-box {
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 10px;
+      text-align: center;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+    }
+
+    .stat-label {
+      font-size: 0.85rem;
+      color: #6c757d;
+    }
+
+    .stat-value {
+      font-size: 1.2rem;
+      font-weight: bold;
+      margin-top: 2px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 10px;
+      margin: 0 auto;
+    }
+
+    .grid.c4 {
+      grid-template-columns: repeat(4, 1fr);
+      max-width: 500px;
+    }
+
+    .grid.c6 {
+      grid-template-columns: repeat(6, 1fr);
+      max-width: 680px;
+    }
+
+    @media (max-width: 600px) {
+      .stats {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .grid.c6 {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    /* 3D 翻牌效果 */
+    .card {
+      aspect-ratio: 1 / 1;
+      min-height: 60px;
+      perspective: 800px;
+      background: transparent;
+      padding: 0;
+    }
+
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.45s ease;
+      border-radius: 14px;
+    }
+
+    .card.flipped .card-inner,
+    .card.matched .card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.12);
+    }
+
+    .back {
+      background: linear-gradient(135deg, #ff85a1, #7b8cde);
+      color: #ffffff;
+      font-size: 1.6rem;
+      border: 2px solid #ffffff;
+    }
+
+    .front {
+      background: #ffffff;
+      border: 2px solid #e9ecef;
+      transform: rotateY(180deg);
+      font-size: clamp(1.6rem, 4.5vw, 2.6rem);
+    }
+
+    .card.matched .front {
+      background: #e7f9ee;
+      border-color: #40c057;
+    }
+
+    .msg {
+      text-align: center;
+      margin-top: 12px;
+      font-weight: bold;
+      color: #495057;
+    }
+
+    /* 通關結算彈窗 */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal.show {
+      display: flex;
+    }
+
+    .modal-box {
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 24px;
+      max-width: 360px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.2);
+    }
+
+    .modal-box h2 {
+      color: #e64980;
+      margin-bottom: 14px;
+    }
+
+    .modal-box p {
+      margin: 8px 0;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="panel">
+      <h1>翻牌大挑戰</h1>
+      <div class="controls">
+        <button class="diff-btn active" data-level="easy">簡單 (4×3)</button>
+        <button class="diff-btn" data-level="normal">普通 (4×4)</button>
+        <button class="diff-btn" data-level="hard">困難 (6×4)</button>
+        <button id="startBtn" class="btn-start">開始遊戲</button>
+        <button id="restartBtn" class="btn-restart">重新開始</button>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-label">⏱ 遊戲時間</div>
+        <div id="timeText" class="stat-value">00:00</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">🎯 翻牌次數</div>
+        <div id="flipsText" class="stat-value">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">🏆 成功配對數</div>
+        <div id="matchedText" class="stat-value">0 / 6</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">⭐ 遊戲完成率</div>
+        <div id="rateText" class="stat-value">0%</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div id="grid" class="grid c4"></div>
+      <div id="msg" class="msg">請翻開卡片或按「開始遊戲」</div>
+    </div>
+  </div>
+
+  <div id="modal" class="modal">
+    <div class="modal-box">
+      <h2>恭喜你！挑戰成功！</h2>
+      <p id="resTime">總遊戲時間：00:00</p>
+      <p id="resFlips">總翻牌次數：0</p>
+      <p id="resMatched">成功配對數量：0 / 0</p>
+      <button id="replayBtn" class="btn-start" style="width: 100%; margin-top: 14px;">重新挑戰</button>
+    </div>
+  </div>
+
+  <script>
+    // 難度設定
+    const LEVELS = {
+      easy: { pairs: 6, gridClass: 'c4' },   // 4 x 3 = 12 張
+      normal: { pairs: 8, gridClass: 'c4' }, // 4 x 4 = 16 張
+      hard: { pairs: 12, gridClass: 'c6' }  // 6 x 4 = 24 張
+    };
+
+    // 12 組可愛圖案
+    const ICONS = ['🐶', '🐱', '🐼', '🦊', '🐸', '🐨', '🍓', '🍩', '🌈', '🦄', '🐙', '🧁'];
+
+    let level = 'easy';
+    let cards = [];
+    let picked = [];
+    let matchedCount = 0;
+    let flips = 0;
+    let seconds = 0;
+    let timer = null;
+    let locked = false;
+
+    const gridEl = document.getElementById('grid');
+    const timeEl = document.getElementById('timeText');
+    const flipsEl = document.getElementById('flipsText');
+    const matchedEl = document.getElementById('matchedText');
+    const rateEl = document.getElementById('rateText');
+    const msgEl = document.getElementById('msg');
+    const modalEl = document.getElementById('modal');
+
+    // 洗牌函式
+    function shuffle(list) {
+      const arr = [...list];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function startTimer() {
+      if (timer) return;
+      timer = setInterval(() => {
+        seconds += 1;
+        timeEl.textContent = formatTime(seconds);
+      }, 1000);
+    }
+
+    function stopTimer() {
+      clearInterval(timer);
+      timer = null;
+    }
+
+    function updateStats() {
+      const total = LEVELS[level].pairs;
+      const rate = Math.round((matchedCount / total) * 100);
+      timeEl.textContent = formatTime(seconds);
+      flipsEl.textContent = flips;
+      matchedEl.textContent = `${matchedCount} / ${total}`;
+      rateEl.textContent = `${rate}%`;
+    }
+
+    // 建立並渲染牌組
+    function initGame(autoStart = false) {
+      stopTimer();
+      modalEl.classList.remove('show');
+
+      const totalPairs = LEVELS[level].pairs;
+      const chosen = shuffle(ICONS).slice(0, totalPairs);
+      cards = shuffle([...chosen, ...chosen]).map((icon, index) => ({
+        index,
+        icon,
+        flipped: false,
+        matched: false
+      }));
+
+      picked = [];
+      matchedCount = 0;
+      flips = 0;
+      seconds = 0;
+      locked = false;
+
+      updateStats();
+      gridEl.className = `grid ${LEVELS[level].gridClass}`;
+      gridEl.innerHTML = '';
+
+      cards.forEach((item) => {
+        const btn = document.createElement('button');
+        btn.className = 'card';
+        btn.innerHTML = `
+          <div class="card-inner">
+            <div class="face back">★</div>
+            <div class="face front">${item.icon}</div>
+          </div>
+        `;
+        btn.addEventListener('click', () => flipCard(item.index, btn));
+        gridEl.appendChild(btn);
+      });
+
+      if (autoStart) {
+        startTimer();
+        msgEl.textContent = '遊戲開始！找出所有相同圖案吧！';
+      } else {
+        msgEl.textContent = '請翻開卡片或按「開始遊戲」';
+      }
+    }
+
+    // 點擊翻牌與配對
+    function flipCard(idx, btn) {
+      const card = cards[idx];
+      if (locked || card.flipped || card.matched || picked.includes(idx)) return;
+
+      startTimer();
+      card.flipped = true;
+      btn.classList.add('flipped');
+      picked.push(idx);
+
+      if (picked.length < 2) return;
+
+      flips += 1;
+      locked = true;
+      updateStats();
+
+      const [i1, i2] = picked;
+      const c1 = cards[i1];
+      const c2 = cards[i2];
+      const b1 = gridEl.children[i1];
+      const b2 = gridEl.children[i2];
+
+      if (c1.icon === c2.icon) {
+        c1.matched = true;
+        c2.matched = true;
+        b1.classList.add('matched');
+        b2.classList.add('matched');
+        matchedCount += 1;
+        picked = [];
+        locked = false;
+        updateStats();
+        msgEl.textContent = `配對成功！${c1.icon}`;
+
+        if (matchedCount === LEVELS[level].pairs) {
+          stopTimer();
+          document.getElementById('resTime').textContent = `總遊戲時間：${formatTime(seconds)}`;
+          document.getElementById('resFlips').textContent = `總翻牌次數：${flips} 次`;
+          document.getElementById('resMatched').textContent = `成功配對數量：${matchedCount} / ${LEVELS[level].pairs} 組`;
+          setTimeout(() => modalEl.classList.add('show'), 350);
+        }
+      } else {
+        msgEl.textContent = '圖案不同，1 秒後翻回背面...';
+        setTimeout(() => {
+          c1.flipped = false;
+          c2.flipped = false;
+          b1.classList.remove('flipped');
+          b2.classList.remove('flipped');
+          picked = [];
+          locked = false;
+          msgEl.textContent = '繼續尋找相同圖案！';
+        }, 1000);
+      }
+    }
+
+    document.querySelectorAll('.diff-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        level = btn.dataset.level;
+        document.querySelectorAll('.diff-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        initGame(false);
+      });
+    });
+
+    document.getElementById('startBtn').addEventListener('click', () => initGame(true));
+    document.getElementById('restartBtn').addEventListener('click', () => initGame(true));
+    document.getElementById('replayBtn').addEventListener('click', () => initGame(true));
+
+    initGame(false);
+  </script>
+</body>
+</html>
